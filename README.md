@@ -80,6 +80,17 @@ systemctl --user daemon-reload && systemctl --user enable --now granola-update.t
 
 The service runs with systemd's `PATH`. If `node` comes from nvm or a similar tool, add an `Environment=PATH=...` line to the service (the file shows how). For an AppImage, add `--appimage <file>` to `ExecStart`. Logs: `journalctl --user -u granola-update`. Remove it with `systemctl --user disable --now granola-update.timer`.
 
+## Zen
+
+Opt-in and best effort: Granola publishes no Firefox add-on and does not support this. Chrome, Chromium, Brave, Edge or Vivaldi work without any of it.
+
+1. `./make-zen-addon.sh` downloads Granola's Chrome extension ("Granola Companion") from Google's update service on your machine, checks it against the version and SHA-256 pinned in the script (it stops if either differs, for example after a new release), and writes `./granola-companion-<version>.xpi`: the same extension with a Firefox add-on id, `background.scripts` instead of Chrome's service worker, and no Chrome-only keys. Nothing is uploaded, and the repo holds none of Granola's code.
+2. In Zen, set `xpinstall.signatures.required` to `false` in `about:config`. This lets every unsigned add-on install, not only this one.
+3. Install the `.xpi` from `about:addons` (gear menu, *Install Add-on From File*).
+4. Run `FIREFOX_NATIVE_HOST=1 ./granola-linux.sh Granola.dmg`. That also writes `~/.mozilla/native-messaging-hosts/com.granola.app.json` (Zen reads the Mozilla folder on Linux), allowing only the add-on id from step 1. `./uninstall.sh` removes it.
+
+The add-on does not update itself: when Granola releases a new extension, the pinned checksum stops matching; check the new version, update `VERSION` and `SHA256` in the script, and build and install again. A Flatpak or Snap Zen cannot start the host from its sandbox; the AppImage or tarball can.
+
 ## CI
 
 `.github/workflows/check.yml` runs on pushes and pull requests to `main`, daily, and on demand. It reads Granola's update feed, downloads that version's full `.dmg`, runs `granola-linux.sh` with its self-test and `make-appimage.sh`, plus `shellcheck`, the unit tests, and `granola-update --check` against the feed. The job name shows the Granola version. It uploads no artifacts and caches nothing, since the `.dmg` and the built app are Granola's code. A failed daily run opens (or comments on) one issue.
@@ -100,6 +111,7 @@ The service runs with systemd's `PATH`. If `node` comes from nvm or a similar to
 | ❌ | Apple Calendar (EventKit). Google and Microsoft calendars still work, since those run on the server. |
 | ⚠️ | Global hotkeys. On Linux Granola registers only Alt+Space (Quick Chat), and only when its server-side `quick_chat` flag is on. Not verified to fire, on X11 or Wayland. |
 | ⚠️ | Speaker detection through Granola's Chrome extension. Granola ships its native messaging host (`com.granola.app`) only for macOS and Windows, so it logged "Native host not found" and never opened its extension socket. The script installs a small relay in its place (`native-host/`, run by Granola's own Electron binary; ported from upstream [#5](https://github.com/tirtha4/Granola-for-Linux/pull/5)) and registers it for Chrome, Chromium, Brave, Edge and Vivaldi profiles in `~/.config`, allowing only Granola's published extension. Snap and Flatpak browsers are not covered, nor is the AppImage. With Granola 7.891.3 the app opens its socket and answers through the relay; speaker labels in a real Google Meet call are not yet verified. |
+| ⚠️ | Speaker detection in Zen (or Firefox), opt-in and best effort. Granola publishes no Firefox add-on, so `./make-zen-addon.sh` repackages its Chrome extension (see *Zen*). Caveats: Zen must allow unsigned add-ons (`xpinstall.signatures.required=false`), which applies to every add-on, not only this one; the add-on never updates itself; the extension reads its own id (`runtime.id`) and was only checked to need no Chrome id for its native connection; Zen has an open native-messaging handshake bug ([zen-browser/desktop#16985](https://github.com/zen-browser/desktop/issues/16985)). Tested: a headless Zen 1.22.3b loaded the add-on and it connected to Granola 7.891.3; a real Google Meet call is not yet verified. |
 | ✅ | Updates. Granola's own updater does nothing on Linux; `./granola-update` (or its optional daily timer) rebuilds from the newest release instead. See *Updates*. |
 
 ## Build it yourself

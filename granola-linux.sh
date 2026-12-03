@@ -13,6 +13,10 @@ DESKTOP_FILE="${DESKTOP_FILE:-$HOME/.local/share/applications/granola.desktop}"
 # NO_DESKTOP=1 builds the app only: no desktop entry, no granola:// handler, no
 # sandbox check. make-appimage.sh uses it.
 NO_DESKTOP="${NO_DESKTOP:-0}"
+# FIREFOX_NATIVE_HOST=1 also registers the Chrome extension's native host for
+# Firefox-based browsers (Zen, Firefox), for the add-on make-zen-addon.sh
+# builds. Off by default.
+FIREFOX_NATIVE_HOST="${FIREFOX_NATIVE_HOST:-0}"
 # The .dmg holds Granola/Granola.app. The .zip from Granola's update feed
 # (what granola-update downloads, since the feed publishes its checksum) holds
 # Granola.app.
@@ -545,6 +549,24 @@ EOF
     registered=1
   done
   (( registered )) || info "no Chrome, Chromium, Brave, Edge or Vivaldi profile found; re-run after installing one"
+  # Opt-in, best effort: Granola publishes no Firefox add-on. Firefox and Zen
+  # read user hosts from ~/.mozilla/native-messaging-hosts (Zen uses the
+  # Mozilla path too) and name the allowed add-on by id, not by origin. The id
+  # is the one make-zen-addon.sh gives the repackaged extension.
+  if [[ "$FIREFOX_NATIVE_HOST" == 1 ]]; then
+    dir="$HOME/.mozilla/native-messaging-hosts"
+    mkdir -p "$dir"
+    cat > "$dir/com.granola.app.json" <<EOF
+{
+  "name": "com.granola.app",
+  "description": "Granola meeting notes - consent messaging",
+  "path": "$NATIVE_DIR/chrome-extension-host",
+  "type": "stdio",
+  "allowed_extensions": ["granola-companion@granola-linux"]
+}
+EOF
+    info "registered for Firefox-based browsers (Zen): $dir/com.granola.app.json"
+  fi
 else
   info "host installed; an AppImage registers no browser manifest (its path changes every run)"
 fi

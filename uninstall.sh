@@ -15,6 +15,9 @@ for browser in google-chrome chromium BraveSoftware/Brave-Browser microsoft-edge
   f="${XDG_CONFIG_HOME:-$HOME/.config}/$browser/NativeMessagingHosts/com.granola.app.json"
   grep -qsF "\"$INSTALL_DIR/resources/native-host/" "$f" && HOST_MANIFESTS+=("$f")
 done
+# Written with FIREFOX_NATIVE_HOST=1 (Zen, Firefox).
+f="$HOME/.mozilla/native-messaging-hosts/com.granola.app.json"
+grep -qsF "\"$INSTALL_DIR/resources/native-host/" "$f" && HOST_MANIFESTS+=("$f")
 
 echo "This will remove:"
 echo "  $INSTALL_DIR"
