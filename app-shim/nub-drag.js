@@ -10,7 +10,7 @@
 // of the drag area: on native Wayland, pressing the pill moves it instead of
 // opening Granola.
 //
-// Under X11 (including XWayland, the launcher's default) nothing changes: the
+// Under X11 (including XWayland, GRANOLA_OZONE_PLATFORM=x11) nothing changes: the
 // drag addon wrapper in granola-linux.sh uses the same X11 test, so exactly one
 // of the two mechanisms is active.
 

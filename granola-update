@@ -106,6 +106,10 @@ if [[ -n "$APPIMAGE" ]]; then
   "$REPO_DIR/make-appimage.sh" "$ZIP" "$NEW"
   mv -f "$NEW" "$APPIMAGE"
 else
-  INSTALL_DIR="$INSTALL_DIR" "$REPO_DIR/granola-linux.sh" "$ZIP"
+  # Rebuild with the flags the install was built with (--xwayland, --firefox).
+  flags=()
+  [[ -f "$INSTALL_DIR/install-flags" ]] \
+    && mapfile -t flags < <(grep -xE -- '--(xwayland|firefox)' "$INSTALL_DIR/install-flags" || true)
+  "$REPO_DIR/granola-linux.sh" --install-dir "$INSTALL_DIR" "${flags[@]}" "$ZIP"
 fi
 info "updated $TARGET to Granola $LATEST"

@@ -2,7 +2,6 @@
 
 set -euo pipefail
 
-DMG="${1:-}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/Applications/granola}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CACHE_DIR="${CACHE_DIR:-$REPO_DIR/.cache}"
@@ -10,17 +9,53 @@ CACHE_DIR="${CACHE_DIR:-$REPO_DIR/.cache}"
 # at install time. This endpoint redirects to the full disk image instead.
 FULL_DMG_URL="https://api.granola.ai/v1/download-latest?full_dmg=true"
 DESKTOP_FILE="${DESKTOP_FILE:-$HOME/.local/share/applications/granola.desktop}"
-# NO_DESKTOP=1 builds the app only: no desktop entry, no granola:// handler, no
-# sandbox check. make-appimage.sh uses it.
+# The flags below can also be set through these variables (callers such as
+# make-appimage.sh and granola-update use them).
 NO_DESKTOP="${NO_DESKTOP:-0}"
-# FIREFOX_NATIVE_HOST=1 also registers the Chrome extension's native host for
-# Firefox-based browsers (Zen, Firefox), for the add-on make-zen-addon.sh
-# builds. Off by default.
 FIREFOX_NATIVE_HOST="${FIREFOX_NATIVE_HOST:-0}"
+XWAYLAND="${XWAYLAND:-0}"
 
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
+
+usage() {
+  cat <<USAGE
+usage: $0 [options] [granola.dmg | granola.zip]
+
+Builds Granola for Linux from its macOS .dmg (or the .zip from its update feed)
+and installs it. With no file, the latest full .dmg is downloaded.
+
+  --install-dir DIR  install to DIR (default: ~/Applications/granola)
+  --xwayland         on a Wayland session, run Granola through XWayland: the
+                     meeting indicator docks to the screen edge (x64 only).
+                     Default: native Wayland, the compositor places it.
+  --firefox          also register the Chrome extension's native messaging host
+                     for Firefox-based browsers (Zen, Firefox), for the add-on
+                     make-zen-addon.sh builds
+  --no-desktop       build the app only: no desktop entry, granola:// handler,
+                     native messaging host or sandbox check
+  -h, --help         show this help
+
+granola-update rebuilds with the same --xwayland and --firefox choices.
+USAGE
+}
+
+DMG=""
+while (( $# )); do
+  case "$1" in
+    --install-dir) [[ $# -ge 2 ]] || die "--install-dir needs a directory"; INSTALL_DIR="$2"; shift ;;
+    --install-dir=*) INSTALL_DIR="${1#*=}" ;;
+    --xwayland) XWAYLAND=1 ;;
+    --firefox) FIREFOX_NATIVE_HOST=1 ;;
+    --no-desktop) NO_DESKTOP=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "unknown option: $1 (see --help)" ;;
+    *) [[ -z "$DMG" ]] || die "only one .dmg or .zip, got $DMG and $1"; DMG="$1" ;;
+  esac
+  shift
+done
+[[ -n "$INSTALL_DIR" ]] || die "--install-dir needs a directory"
 
 case "$(uname -m)" in
   x86_64)        EL_ARCH=x64 ;;
@@ -47,9 +82,7 @@ if [[ -z "$DMG" ]]; then
     mv "$DMG.part" "$DMG"
   fi
 fi
-[[ -f "$DMG" ]] || die "no such file: $DMG
-       usage: $0 [path-to-granola.dmg or .zip]   (INSTALL_DIR=$INSTALL_DIR)
-       with no file, the latest full .dmg is downloaded"
+[[ -f "$DMG" ]] || die "no such file: $DMG (see --help)"
 
 # The .dmg holds Granola/Granola.app. The .zip from Granola's update feed
 # (what granola-update downloads, since the feed publishes its checksum) holds
@@ -531,15 +564,17 @@ elif command -v wpctl >/dev/null 2>&1 && command -v pw-cli >/dev/null 2>&1; then
   WATCHER_PID=\$!
 fi
 
-# Wayland does not let an app place its own windows, so GNOME centers Granola's
-# meeting indicator and ignores Granola's own docking and dragging. On a Wayland
-# session with XWayland, run Granola as an X11 client so the indicator docks to
-# the screen edge and can be dragged. GRANOLA_OZONE_PLATFORM=wayland keeps
-# native Wayland (the indicator stays centered); GRANOLA_OZONE_PLATFORM=x11
-# forces X11.
+# By default Granola picks its platform itself: native Wayland on a Wayland
+# session. Wayland does not let an app place its own windows, so the compositor
+# places the meeting indicator (GNOME centers it); app-shim/nub-drag.js lets
+# you drag it. Built with --xwayland (XWAYLAND=1 below), a Wayland session with
+# XWayland runs Granola as an X11 client instead, so the indicator docks to the
+# screen edge and Granola's own drag addon moves it (x64 only).
+# GRANOLA_OZONE_PLATFORM=x11 or =wayland overrides either default at run time.
+XWAYLAND="$XWAYLAND"
 case "\${GRANOLA_OZONE_PLATFORM:-}" in
   x11|wayland) OZONE="--ozone-platform=\$GRANOLA_OZONE_PLATFORM" ;;
-  *) if [[ -n "\${WAYLAND_DISPLAY:-}" && -n "\${DISPLAY:-}" ]]; then
+  *) if [[ "\$XWAYLAND" == 1 && -n "\${WAYLAND_DISPLAY:-}" && -n "\${DISPLAY:-}" ]]; then
        OZONE="--ozone-platform=x11"
      else
        OZONE="--ozone-platform-hint=auto"
@@ -561,6 +596,10 @@ trap cleanup EXIT INT TERM
 wait "\$APP_PID"
 EOF
 chmod +x "$INSTALL_DIR/granola.sh"
+# granola-update reads this to rebuild with the same choices.
+{ [[ "$XWAYLAND" == 1 ]] && echo --xwayland
+  [[ "$FIREFOX_NATIVE_HOST" == 1 ]] && echo --firefox
+  true; } > "$INSTALL_DIR/install-flags"
 
 if [[ "$NO_DESKTOP" != 1 ]]; then
 mkdir -p "$(dirname "$DESKTOP_FILE")"

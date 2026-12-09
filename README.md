@@ -38,7 +38,7 @@ This is vdemonchy's fork of [tirtha4/Granola-for-Linux](https://github.com/tirth
 
 That is it. The script installs to `~/Applications/granola`, adds a desktop entry, registers the `granola://` sign-in handler and the Chrome extension's native messaging host, and tests the build before it tells you it worked. Run `./uninstall.sh` to undo it.
 
-Set `INSTALL_DIR=` to install somewhere else. You need x86-64 or arm64 (arm64 is untested) and g++ 11 or newer.
+`./granola-linux.sh --help` lists the options: `--install-dir DIR` to install somewhere else, `--xwayland` (see the meeting indicator below), `--firefox` (see Zen below), `--no-desktop`. You need x86-64 or arm64 (arm64 is untested) and g++ 11 or newer.
 
 If your distro packages a modern `7zz` (Arch's `7zip`, for example), the script uses it and skips the download from 7-zip.org entirely. Only `p7zip`-era builds are too old — see step 1 under *Build it yourself*.
 
@@ -66,7 +66,7 @@ Tested on:
 - `./granola-update --check` only prints the installed and latest versions.
 - `./granola-update --appimage ~/Apps/Granola.AppImage` updates an AppImage from `make-appimage.sh` instead. It builds the new one next to it and renames it over the old file.
 - It does not touch a normal install while Granola is running, since the rebuild replaces the install folder. It says so (and sends a desktop notification) and exits; quit Granola and run it again.
-- Set `INSTALL_DIR=` as for `granola-linux.sh`. Running it again when up to date does nothing.
+- It rebuilds with the `--xwayland` and `--firefox` choices the install was built with (saved in `install-flags` in the install folder). Set `INSTALL_DIR=` if you installed with `--install-dir`. Running it again when up to date does nothing.
 
 To check daily, install the systemd user timer (off unless you do this):
 
@@ -86,7 +86,7 @@ Opt-in and best effort: Granola publishes no Firefox add-on and does not support
 1. `./make-zen-addon.sh` downloads Granola's Chrome extension ("Granola Companion") from Google's update service on your machine, checks it against the version and SHA-256 pinned in the script (it stops if either differs, for example after a new release), and writes `./granola-companion-<version>.xpi`: the same extension with a Firefox add-on id, `background.scripts` instead of Chrome's service worker, and no Chrome-only keys. Nothing is uploaded, and the repo holds none of Granola's code.
 2. In Zen, set `xpinstall.signatures.required` to `false` in `about:config`. This lets every unsigned add-on install, not only this one.
 3. Install the `.xpi` from `about:addons` (gear menu, *Install Add-on From File*).
-4. Run `FIREFOX_NATIVE_HOST=1 ./granola-linux.sh Granola.dmg`. That also writes `~/.mozilla/native-messaging-hosts/com.granola.app.json` (Zen reads the Mozilla folder on Linux), allowing only the add-on id from step 1. `./uninstall.sh` removes it.
+4. Run `./granola-linux.sh --firefox`. That also writes `~/.mozilla/native-messaging-hosts/com.granola.app.json` (Zen reads the Mozilla folder on Linux), allowing only the add-on id from step 1. `./uninstall.sh` removes it.
 
 The add-on does not update itself: when Granola releases a new extension, the pinned checksum stops matching; check the new version, update `VERSION` and `SHA256` in the script, and build and install again. A Flatpak or Snap Zen cannot start the host from its sandbox; the AppImage or tarball can.
 
@@ -106,7 +106,7 @@ The add-on does not update itself: when Granola releases a new extension, the pi
 | ✅ | Open Granola when you log in. The setting writes or removes `~/.config/autostart/granola.desktop`. On a fresh install Granola turns it on at first launch, as on macOS and Windows. |
 | ✅ | Closing the window hides Granola to the tray. The script turns Granola's black macOS tray icon white so it shows on dark panels. Quit from the tray menu. On GNOME the tray needs the AppIndicator extension (Ubuntu enables it by default); without it no tray icon shows, and a closed window comes back by launching Granola again. |
 | ⚠️ | System audio capture through Chromium's output loopback, so the other side of a call is transcribed too. Tested by the author of [#19](https://github.com/tirtha4/Granola-for-Linux/pull/19) on Electron 44. With Granola 7.891.3 the capture opens a live "System audio" track on PipeWire; transcribing a real call is not yet verified. |
-| ✅ | Meeting indicator. Wayland does not let an app place its own windows, so on a Wayland session the indicator sat in the middle of the screen and could not be moved. The launcher now runs Granola through XWayland when it is available, so the indicator docks to the screen edge and can be dragged (x64 only: Granola ships no arm64 build of the drag addon). Set `GRANOLA_OZONE_PLATFORM=wayland` to keep native Wayland instead, with a centered indicator; native Wayland never calls the drag addon, which used to quit the app on click. |
+| ✅ | Meeting indicator. Wayland does not let an app place its own windows, so on a Wayland session the indicator sat in the middle of the screen and could not be moved. By default Granola runs as a native Wayland app: the compositor places the indicator (GNOME centers it) and you can drag it, since `app-shim/nub-drag.js` hands the move to the compositor; native Wayland never calls the drag addon, which used to quit the app on click. Install with `./granola-linux.sh --xwayland` (or set `GRANOLA_OZONE_PLATFORM=x11` for one run) to run Granola through XWayland instead, so the indicator docks to the screen edge and Granola's own drag addon moves it (x64 only: Granola ships no arm64 build of the drag addon). |
 | ❌ | Apple Calendar (EventKit). Google and Microsoft calendars still work, since those run on the server. |
 | ⚠️ | Global hotkeys. On Linux Granola registers only Alt+Space (Quick Chat), and only when its server-side `quick_chat` flag is on. Not verified to fire, on X11 or Wayland. |
 | ⚠️ | Speaker detection through Granola's Chrome extension. Granola ships its native messaging host (`com.granola.app`) only for macOS and Windows, so it logged "Native host not found" and never opened its extension socket. The script installs a small relay in its place (`native-host/`, run by Granola's own Electron binary; ported from upstream [#5](https://github.com/tirtha4/Granola-for-Linux/pull/5)) and registers it for Chrome, Chromium, Brave, Edge and Vivaldi profiles in `~/.config`, allowing only Granola's published extension. Snap and Flatpak browsers are not covered, nor is the AppImage. With Granola 7.891.3 the app opens its socket and answers through the relay; speaker labels in a real Google Meet call are not yet verified. |
