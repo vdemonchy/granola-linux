@@ -14,6 +14,7 @@ DESKTOP_FILE="${DESKTOP_FILE:-$HOME/.local/share/applications/granola.desktop}"
 NO_DESKTOP="${NO_DESKTOP:-0}"
 FIREFOX_NATIVE_HOST="${FIREFOX_NATIVE_HOST:-0}"
 XWAYLAND="${XWAYLAND:-0}"
+CALL_DETECTION="${CALL_DETECTION:-1}"
 
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
@@ -35,9 +36,13 @@ and installs it. With no file, the latest full .dmg is downloaded.
                      make-zen-addon.sh builds
   --no-desktop       build the app only: no desktop entry, granola:// handler,
                      native messaging host or sandbox check
+  --no-call-detection
+                     leave Granola's Linux call detection off: no "Meeting
+                     detected" notification and no auto-start toggle
   -h, --help         show this help
 
-granola-update rebuilds with the same --xwayland and --firefox choices.
+granola-update rebuilds with the same --xwayland, --firefox and
+--no-call-detection choices.
 USAGE
 }
 
@@ -49,6 +54,7 @@ while (( $# )); do
     --xwayland) XWAYLAND=1 ;;
     --firefox) FIREFOX_NATIVE_HOST=1 ;;
     --no-desktop) NO_DESKTOP=1 ;;
+    --no-call-detection) CALL_DETECTION=0 ;;
     -h|--help) usage; exit 0 ;;
     -*) die "unknown option: $1 (see --help)" ;;
     *) [[ -z "$DMG" ]] || die "only one .dmg or .zip, got $DMG and $1"; DMG="$1" ;;
@@ -353,6 +359,10 @@ step "Detecting calls on Linux"
 # auto_start_opt_in_flow flag. A flag's value is the server's for its id, else
 # its default; renaming the id (same length) and defaulting it to on shows the
 # toggle. Both edits keep the bundle's length, as .asar stores file offsets.
+# --no-call-detection skips both: Granola keeps its stub and never sees a call.
+if [[ "$CALL_DETECTION" != 1 ]]; then
+  info "skipped (--no-call-detection)"
+else
 python3 - "$INSTALL_DIR/resources/app.asar" <<'PYEOF'
 import re, sys, pathlib
 p = pathlib.Path(sys.argv[1]); data = p.read_bytes()
@@ -378,6 +388,7 @@ if flags:
 else:
     print("    \033[33mauto_start_opt_in_flow not found: the auto-start toggle stays as Granola decides\033[0m")
 PYEOF
+fi
 
 
 step "Letting a second account finish signing in"
@@ -639,6 +650,7 @@ chmod +x "$INSTALL_DIR/granola.sh"
 # granola-update reads this to rebuild with the same choices.
 { [[ "$XWAYLAND" == 1 ]] && echo --xwayland
   [[ "$FIREFOX_NATIVE_HOST" == 1 ]] && echo --firefox
+  [[ "$CALL_DETECTION" != 1 ]] && echo --no-call-detection
   true; } > "$INSTALL_DIR/install-flags"
 
 if [[ "$NO_DESKTOP" != 1 ]]; then
