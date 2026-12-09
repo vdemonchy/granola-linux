@@ -120,7 +120,26 @@ fi
   || { rm -f "$ZIP"; die "Electron runtime failed checksum verification (deleted; re-run to retry)"; }
 info "sha256 verified against electron/electron SHASUMS256.txt"
 
-rm -rf "$INSTALL_DIR"
+# Keep the current install until the new one passes every check below: move it
+# to INSTALL_DIR.old now, put it back if anything fails, delete it only once the
+# build succeeds. A leftover .old means an earlier run was killed mid-build
+# (SIGKILL, power loss): it is the last working install, so restore it first.
+OLD="$INSTALL_DIR.old"
+if [[ -d "$OLD" ]]; then rm -rf "$INSTALL_DIR"; mv "$OLD" "$INSTALL_DIR"; fi
+if [[ -e "$INSTALL_DIR" ]]; then mv "$INSTALL_DIR" "$OLD"; fi
+finish() {
+  local rc=$?
+  rm -rf "$WORK"
+  [[ -d "$OLD" ]] || return 0
+  if (( rc == 0 )); then
+    # Rename first: a half-deleted .old would be "restored" by the next run.
+    mv "$OLD" "$OLD.del" && rm -rf "$OLD.del"
+  else
+    rm -rf "$INSTALL_DIR" && mv "$OLD" "$INSTALL_DIR" \
+      && printf 'kept the previous install in %s\n' "$INSTALL_DIR" >&2
+  fi
+}
+trap finish EXIT
 mkdir -p "$INSTALL_DIR"
 "$SEVENZZ" x "$ZIP" -o"$INSTALL_DIR" -y >/dev/null
 # Electron reports app.isPackaged=false when its binary is named "electron".
@@ -245,15 +264,20 @@ step "Patching system audio capture"
 # The same fake-source string is also used in the Windows branch above this
 # one; matching the leading colon keeps that branch untouched. The replacement
 # is padded to the same length because .asar stores file offsets.
+#
+# Granola 7.925 ships this bundle pretty-printed (double quotes, newlines)
+# rather than minified, so match either form and keep the callback's name.
 python3 - "$INSTALL_DIR/resources/app.asar" <<'PYEOF'
-import sys, pathlib
+import re, sys, pathlib
 p = pathlib.Path(sys.argv[1]); data = p.read_bytes()
-old = b':t({audio:{name:`All loopback devices`,id:`loopbackAllDevices`}})'
-new = b':t({audio:`loopback`})'
-found = data.count(old)
-if found != 1:
-    sys.exit(f"expected one Linux loopback fallback, found {found}. Granola's bundler output may have changed")
-p.write_bytes(data.replace(old, new.ljust(len(old))))
+q = rb'[`"\']'
+old = re.compile(rb':\s*([\w$]+)\(\{\s*audio:\s*\{\s*name:\s*' + q + rb'All loopback devices' + q +
+                 rb',\s*id:\s*' + q + rb'loopbackAllDevices' + q + rb'\s*\}\s*\}\)')
+found = old.findall(data)
+if len(found) != 1:
+    sys.exit(f"expected one Linux loopback fallback, found {len(found)}. Granola's bundler output may have changed")
+data = old.sub(lambda m: (b':' + m.group(1) + b'({audio:"loopback"})').ljust(len(m.group(0))), data)
+p.write_bytes(data)
 print("    routed system audio through Chromium's loopback capture")
 PYEOF
 
@@ -331,9 +355,13 @@ step "Making \"Open Granola when you log in\" work on Linux"
 # Electron's app.setLoginItemSettings() is a no-op on Linux and
 # getLoginItemSettings() always reports false, so the setting flips back off.
 # app-shim/main.js replaces both with an XDG autostart entry
-# (~/.config/autostart/granola.desktop), then loads Granola's own main script.
+# (~/.config/autostart/granola.desktop).
 #
-# To run it first, app.asar's package.json must point "main" at it. A file can
+# To run it first, app.asar's package.json points "main" at linux-shim.mjs,
+# which imports it (as linux-setup.cjs), then Granola's own main script. ES
+# modules run their static imports in order, and the entry is an ES module
+# because Granola's main is one since 7.925 (a CommonJS main imports fine too).
+# The shims are .cjs because Granola's package.json now says "type": "module". A file can
 # not grow in place inside an .asar, but the header can mark an entry as
 # "unpacked", which makes Electron read it from app.asar.unpacked. So the
 # modified package.json and the shim go there, and only the header (whose
@@ -357,16 +385,17 @@ def read(name):
 
 pkg = json.loads(read("package.json"))
 main = pkg.get("granolaLinuxMain", pkg["main"])
-if main == "linux-shim.js":
+if main.startswith("linux-shim."):
     sys.exit("package.json already points at linux-shim.js but does not record Granola's main")
 pkg["granolaLinuxMain"] = main
-pkg["main"] = "linux-shim.js"
+pkg["main"] = "linux-shim.mjs"
 out = {
     "package.json": json.dumps(pkg, indent=2).encode() + b"\n",
-    "linux-shim.js": (shim / "main.js").read_text().replace("'@GRANOLA_MAIN@'", json.dumps(main)).encode(),
-    "linux-autostart.js": (shim / "autostart.js").read_bytes(),
-    "linux-login-guard.js": (shim / "login-guard.js").read_bytes(),
-    "linux-nub-drag.js": (shim / "nub-drag.js").read_bytes(),
+    "linux-shim.mjs": f'import "./linux-setup.cjs";\nimport {json.dumps("./" + main)};\n'.encode(),
+    "linux-setup.cjs": (shim / "main.js").read_bytes(),
+    "linux-autostart.cjs": (shim / "autostart.js").read_bytes(),
+    "linux-login-guard.cjs": (shim / "login-guard.js").read_bytes(),
+    "linux-nub-drag.cjs": (shim / "nub-drag.js").read_bytes(),
 }
 for name, content in out.items():
     (unpacked / name).write_bytes(content)
@@ -376,7 +405,7 @@ raw = json.dumps(header, separators=(",", ":")).encode()
 padded = raw + b"\0" * (-len(raw) % 4)
 pickle = struct.pack("<2I", 4 + len(padded), len(raw)) + padded
 asar.write_bytes(struct.pack("<2I", 4, len(pickle)) + pickle + body)
-print(f"    app.asar now starts linux-shim.js, then {main}")
+print(f"    app.asar now starts linux-shim.mjs, then {main}")
 PYEOF
 
 
@@ -625,20 +654,20 @@ ELECTRON_RUN_AS_NODE=1 XDG_CONFIG_HOME="$WORK/xdg" "$INSTALL_DIR/granola" -e "
     const fs = require('fs');
     const asar = '$INSTALL_DIR/resources/app.asar';
     const pkg = JSON.parse(fs.readFileSync(asar + '/package.json', 'utf8'));
-    if (pkg.main !== 'linux-shim.js') throw new Error('package.json main is ' + pkg.main);
+    if (pkg.main !== 'linux-shim.mjs') throw new Error('package.json main is ' + pkg.main);
     if (!fs.existsSync(asar + '/' + pkg.granolaLinuxMain)) throw new Error('missing ' + pkg.granolaLinuxMain);
-    if (!fs.readFileSync(asar + '/linux-shim.js', 'utf8').includes(JSON.stringify(pkg.granolaLinuxMain))) throw new Error('shim does not load Granola');
+    if (!fs.readFileSync(asar + '/linux-shim.mjs', 'utf8').includes(JSON.stringify('./' + pkg.granolaLinuxMain))) throw new Error('shim does not load Granola');
     const app = {};
-    require(asar + '/linux-autostart.js').install(app);
+    require(asar + '/linux-autostart.cjs').install(app);
     app.setLoginItemSettings({ openAtLogin: true });
     if (!app.getLoginItemSettings().openAtLogin) throw new Error('autostart entry not written');
     app.setLoginItemSettings({ openAtLogin: false });
     if (app.getLoginItemSettings().openAtLogin) throw new Error('autostart entry not removed');
-    const guard = require(asar + '/linux-login-guard.js').createGuard();
+    const guard = require(asar + '/linux-login-guard.cjs').createGuard();
     if (!guard.reject('granola://login-complete?code=x')) throw new Error('login guard accepts an unsolicited login-complete');
     guard.noteExternalOpen('https://api.granola.ai/v1/auth?sign_in_click_id=a');
     if (guard.reject('granola://login-complete?code=x&signInClickId=a')) throw new Error('login guard rejects a pending sign-in');
-    const nub = require(asar + '/linux-nub-drag.js');
+    const nub = require(asar + '/linux-nub-drag.cjs');
     if (nub.isNativeWayland(['--ozone-platform=x11'], { WAYLAND_DISPLAY: 'wayland-0' })) throw new Error('indicator drag region would fight the X11 drag addon');
   " || die "the login-item shim is broken"
 info "app.asar starts the Linux shim, the login item toggles an autostart entry, the login guard and the indicator drag shim load"

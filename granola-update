@@ -45,14 +45,16 @@ flock -n 9 || die "another granola-update is running"
 
 WORK="$(mktemp -d "$CACHE_DIR/update.XXXXXX")"; trap 'rm -rf "$WORK"' EXIT
 
-# The feed is electron-builder's latest-mac.yml. Read its top-level keys only.
+# The feed is electron-builder's latest-mac.yml. Its top-level path/sha512 name
+# one zip (now the x64 one); the universal zip this repo builds from is listed
+# under files:, as a "- url:" line followed by its "sha512:" line.
 feed="$(curl -fsSL --retry 3 "$FEED/latest-mac.yml")" || die "could not read $FEED/latest-mac.yml"
-key() { sed -n "s/^$1:[[:space:]]*//p" <<<"$feed" | tr -d "\"' \r" | head -1; }
-LATEST="$(key version)"
-ZIP_NAME="$(key path)"
-SHA512="$(key sha512)"
+LATEST="$(sed -n 's/^version:[[:space:]]*//p' <<<"$feed" | tr -d "\"' \r" | head -1)"
 [[ "$LATEST" =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "unexpected version '$LATEST' in the feed"
-[[ "$ZIP_NAME" == "Granola-$LATEST-mac-universal.zip" ]] || die "unexpected file '$ZIP_NAME' in the feed"
+ZIP_NAME="Granola-$LATEST-mac-universal.zip"
+SHA512="$(tr -d "\"'\r" <<<"$feed" | awk -v want="$ZIP_NAME" '
+  $1 == "-" && $2 == "url:" { cur = $3; next }
+  $1 == "sha512:" && cur == want { print $2; exit }')"
 [[ "$SHA512" =~ ^[A-Za-z0-9+/]{86}==$ ]] || die "the feed has no SHA-512 for $ZIP_NAME"
 
 # The installed version, from the package.json granola-linux.sh writes.
