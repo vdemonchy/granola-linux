@@ -17,14 +17,6 @@ NO_DESKTOP="${NO_DESKTOP:-0}"
 # Firefox-based browsers (Zen, Firefox), for the add-on make-zen-addon.sh
 # builds. Off by default.
 FIREFOX_NATIVE_HOST="${FIREFOX_NATIVE_HOST:-0}"
-# The .dmg holds Granola/Granola.app. The .zip from Granola's update feed
-# (what granola-update downloads, since the feed publishes its checksum) holds
-# Granola.app.
-case "$DMG" in
-  *.zip) APP="Granola.app" ;;
-  *)     APP="Granola/Granola.app" ;;
-esac
-RES="$APP/Contents/Resources"
 
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
@@ -36,9 +28,37 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m) (need x86-64 or arm64)" ;;
 esac
 
-[[ -n "$DMG" ]] || die "usage: $0 <path-to-granola.dmg or .zip>   (INSTALL_DIR=$INSTALL_DIR)
-       get the full .dmg with: curl -fL -o Granola.dmg '$FULL_DMG_URL'"
-[[ -f "$DMG" ]] || die "no such file: $DMG"
+# No file given: download the latest full .dmg. It is kept in CACHE_DIR under
+# its versioned name (from the redirect), so a rerun for the same version, for
+# example after a failed build, does not download it again.
+if [[ -z "$DMG" ]]; then
+  step "Downloading the latest Granola .dmg"
+  mkdir -p "$CACHE_DIR"
+  url="$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$FULL_DMG_URL")" \
+    || die "could not reach $FULL_DMG_URL"
+  url="${url%%\?*}"
+  [[ "$url" == *.dmg ]] || die "$FULL_DMG_URL led to $url, not a .dmg"
+  DMG="$CACHE_DIR/$(basename "$url")"
+  if [[ -f "$DMG" ]]; then
+    info "using cached $(basename "$DMG")"
+  else
+    info "downloading $url"
+    curl -fL --retry 3 --progress-bar -o "$DMG.part" "$url" || die "download failed"
+    mv "$DMG.part" "$DMG"
+  fi
+fi
+[[ -f "$DMG" ]] || die "no such file: $DMG
+       usage: $0 [path-to-granola.dmg or .zip]   (INSTALL_DIR=$INSTALL_DIR)
+       with no file, the latest full .dmg is downloaded"
+
+# The .dmg holds Granola/Granola.app. The .zip from Granola's update feed
+# (what granola-update downloads, since the feed publishes its checksum) holds
+# Granola.app.
+case "$DMG" in
+  *.zip) APP="Granola.app" ;;
+  *)     APP="Granola/Granola.app" ;;
+esac
+RES="$APP/Contents/Resources"
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$CACHE_DIR"

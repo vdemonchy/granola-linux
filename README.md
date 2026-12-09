@@ -28,14 +28,13 @@ This is vdemonchy's fork of [tirtha4/Granola-for-Linux](https://github.com/tirth
 
 ## Run it
 
-1. Download the full `.dmg`: `curl -fL -o Granola.dmg 'https://api.granola.ai/v1/download-latest?full_dmg=true'`. The button on [granola.ai/download](https://www.granola.ai/download) now gives a ~700 KB stub installer that only works on macOS.
-2. Install what you need:
+1. Install what you need:
    - Debian/Ubuntu: `sudo apt install g++-11 nodejs npm python3 curl make patch`
    - Arch: `sudo pacman -S 7zip base-devel nodejs npm python curl`
    - Fedora: `sudo dnf install p7zip gcc-c++ make nodejs npm python3 curl patch`
-3. Run `./granola-linux.sh Granola.dmg`
-4. On Ubuntu 23.10 or newer (anywhere `kernel.apparmor_restrict_unprivileged_userns` is `1`), install the AppArmor profile once. The script prints this command if the profile is missing: `sudo install -m 644 apparmor/granola /etc/apparmor.d/granola && sudo apparmor_parser -r /etc/apparmor.d/granola`
-5. Open Granola from your app menu and sign in
+2. Run `./granola-linux.sh`. It downloads the latest full `.dmg` (`https://api.granola.ai/v1/download-latest?full_dmg=true`) into `.cache/`. To use a `.dmg` or `.zip` you already have, pass it: `./granola-linux.sh Granola.dmg`. The button on [granola.ai/download](https://www.granola.ai/download) gives a ~700 KB stub installer that only works on macOS, not the full `.dmg`.
+3. On Ubuntu 23.10 or newer (anywhere `kernel.apparmor_restrict_unprivileged_userns` is `1`), install the AppArmor profile once. The script prints this command if the profile is missing: `sudo install -m 644 apparmor/granola /etc/apparmor.d/granola && sudo apparmor_parser -r /etc/apparmor.d/granola`
+4. Open Granola from your app menu and sign in
 
 That is it. The script installs to `~/Applications/granola`, adds a desktop entry, registers the `granola://` sign-in handler and the Chrome extension's native messaging host, and tests the build before it tells you it worked. Run `./uninstall.sh` to undo it.
 
