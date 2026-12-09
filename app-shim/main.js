@@ -1,7 +1,8 @@
 'use strict';
-// Entry point added by granola-linux.sh. app.asar's package.json points here;
-// this applies the Linux fixes, then loads Granola's own main process.
-// @GRANOLA_MAIN@ is replaced with Granola's original "main" at build time.
+// Linux fixes added by granola-linux.sh, installed as linux-setup.cjs. The
+// app's entry point, linux-shim.mjs, imports this first and Granola's own main
+// process second. The .cjs name keeps this CommonJS even when Granola's
+// package.json says "type": "module" (7.925 and later).
 
 if (process.platform === 'linux') {
   const { app } = require('electron');
@@ -25,9 +26,7 @@ if (process.platform === 'linux') {
     });
   }
 
-  require('./linux-autostart.js').install(app, appImage ? { launcher: appImage } : {});
-  require('./linux-login-guard.js').install(require('electron'));
-  require('./linux-nub-drag.js').install(app);
+  require('./linux-autostart.cjs').install(app, appImage ? { launcher: appImage } : {});
+  require('./linux-login-guard.cjs').install(require('electron'));
+  require('./linux-nub-drag.cjs').install(app);
 }
-
-require('./' + '@GRANOLA_MAIN@');
