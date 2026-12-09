@@ -29,4 +29,5 @@ if (process.platform === 'linux') {
   require('./linux-autostart.cjs').install(app, appImage ? { launcher: appImage } : {});
   require('./linux-login-guard.cjs').install(require('electron'));
   require('./linux-nub-drag.cjs').install(app);
+  require('./linux-mic-observer.cjs').install();
 }

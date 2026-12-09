@@ -14,6 +14,7 @@ DESKTOP_FILE="${DESKTOP_FILE:-$HOME/.local/share/applications/granola.desktop}"
 NO_DESKTOP="${NO_DESKTOP:-0}"
 FIREFOX_NATIVE_HOST="${FIREFOX_NATIVE_HOST:-0}"
 XWAYLAND="${XWAYLAND:-0}"
+CALL_DETECTION="${CALL_DETECTION:-1}"
 
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
@@ -35,9 +36,13 @@ and installs it. With no file, the latest full .dmg is downloaded.
                      make-zen-addon.sh builds
   --no-desktop       build the app only: no desktop entry, granola:// handler,
                      native messaging host or sandbox check
+  --no-call-detection
+                     leave Granola's Linux call detection off: no "Meeting
+                     detected" notification and no auto-start toggle
   -h, --help         show this help
 
-granola-update rebuilds with the same --xwayland and --firefox choices.
+granola-update rebuilds with the same --xwayland, --firefox and
+--no-call-detection choices.
 USAGE
 }
 
@@ -49,6 +54,7 @@ while (( $# )); do
     --xwayland) XWAYLAND=1 ;;
     --firefox) FIREFOX_NATIVE_HOST=1 ;;
     --no-desktop) NO_DESKTOP=1 ;;
+    --no-call-detection) CALL_DETECTION=0 ;;
     -h|--help) usage; exit 0 ;;
     -*) die "unknown option: $1 (see --help)" ;;
     *) [[ -z "$DMG" ]] || die "only one .dmg or .zip, got $DMG and $1"; DMG="$1" ;;
@@ -341,6 +347,50 @@ print("    routed system audio through Chromium's loopback capture")
 PYEOF
 
 
+step "Detecting calls on Linux"
+
+# Granola starts a meeting (a "Meeting detected" notification, or transcribing
+# on its own with "Start Granola automatically for online meetings") when an
+# app starts using the mic. It learns which apps do from a per-platform
+# observer; Linux gets a stub that never reports one. Point the stub at
+# globalThis.__linuxMic, which app-shim/mic-observer.js sets (from PipeWire).
+#
+# The auto-start toggle is a beta Granola shows only to accounts with the
+# auto_start_opt_in_flow flag. A flag's value is the server's for its id, else
+# its default; renaming the id (same length) and defaulting it to on shows the
+# toggle. Both edits keep the bundle's length, as .asar stores file offsets.
+# --no-call-detection skips both: Granola keeps its stub and never sees a call.
+if [[ "$CALL_DETECTION" != 1 ]]; then
+  info "skipped (--no-call-detection)"
+else
+python3 - "$INSTALL_DIR/resources/app.asar" <<'PYEOF'
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1]); data = p.read_bytes()
+q = rb'[`"\']'
+stub = re.compile(rb'process\.platform\s*===\s*' + q + rb'win32' + q + rb'\s*\?\s*([\w$]+)\s*:\s*'
+                  rb'\(?\s*([\w$]+)\s*\)?\s*=>\s*\(\s*\2\(\s*\[\s*\]\s*\)\s*,\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)')
+found = stub.findall(data)
+if len(found) != 1:
+    sys.exit(f"expected one Linux meeting observer stub, found {len(found)}. Granola's bundler output may have changed")
+def observer(m):
+    new = b'process.platform==="win32"?' + m.group(1) + b':globalThis.__linuxMic'
+    if len(new) > len(m.group(0)):
+        sys.exit("the Linux meeting observer patch does not fit in place")
+    return new.ljust(len(m.group(0)))
+data = stub.sub(observer, data)
+flag = re.compile(rb'\{\s*id:\s*' + q + rb'auto_start_opt_in_flow' + q + rb'\s*,\s*defaultValue:\s*!1\s*\}')
+flags = len(flag.findall(data))
+data = flag.sub(lambda m: m.group(0).replace(b'auto_start_opt_in_flow', b'auto_start_linux_force').replace(b'!1', b'!0'), data)
+p.write_bytes(data)
+print("    Granola's meeting observer reads PipeWire's mic users")
+if flags:
+    print('    "Start Granola automatically for online meetings" is in Settings > Preferences')
+else:
+    print("    \033[33mauto_start_opt_in_flow not found: the auto-start toggle stays as Granola decides\033[0m")
+PYEOF
+fi
+
+
 step "Letting a second account finish signing in"
 
 # The browser hands sign-in back with granola://login-complete. Granola's
@@ -455,6 +505,7 @@ out = {
     "linux-autostart.cjs": (shim / "autostart.js").read_bytes(),
     "linux-login-guard.cjs": (shim / "login-guard.js").read_bytes(),
     "linux-nub-drag.cjs": (shim / "nub-drag.js").read_bytes(),
+    "linux-mic-observer.cjs": (shim / "mic-observer.js").read_bytes(),
 }
 for name, content in out.items():
     (unpacked / name).write_bytes(content)
@@ -599,6 +650,7 @@ chmod +x "$INSTALL_DIR/granola.sh"
 # granola-update reads this to rebuild with the same choices.
 { [[ "$XWAYLAND" == 1 ]] && echo --xwayland
   [[ "$FIREFOX_NATIVE_HOST" == 1 ]] && echo --firefox
+  [[ "$CALL_DETECTION" != 1 ]] && echo --no-call-detection
   true; } > "$INSTALL_DIR/install-flags"
 
 if [[ "$NO_DESKTOP" != 1 ]]; then
@@ -734,6 +786,12 @@ ELECTRON_RUN_AS_NODE=1 XDG_CONFIG_HOME="$WORK/xdg" "$INSTALL_DIR/granola" -e "
     if (guard.reject('granola://login-complete?code=x&signInClickId=a')) throw new Error('login guard rejects a pending sign-in');
     const nub = require(asar + '/linux-nub-drag.cjs');
     if (nub.isNativeWayland(['--ozone-platform=x11'], { WAYLAND_DISPLAY: 'wayland-0' })) throw new Error('indicator drag region would fight the X11 drag addon');
+    const mic = require(asar + '/linux-mic-observer.cjs');
+    mic.install();
+    if (typeof globalThis.__linuxMic !== 'function') throw new Error('meeting observer not installed');
+    const st = mic.newState();
+    mic.applyBatch(st, [{ id: 1, type: 'PipeWire:Interface:Node', info: { props: { 'media.class': 'Stream/Input/Audio', 'application.process.binary': 'zoom' } } }]);
+    if (mic.micApps(st)[0]?.bundleId !== 'us.zoom.xos') throw new Error('meeting observer does not map apps');
   " || die "the login-item shim is broken"
 info "app.asar starts the Linux shim, the login item toggles an autostart entry, the login guard and the indicator drag shim load"
 
