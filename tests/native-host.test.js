@@ -106,6 +106,20 @@ test('exits when Chrome closes stdin', async (t) => {
   assert.equal(code, 0);
 });
 
+test('exits when Granola closes the connection, so the extension shows it disconnected', async (t) => {
+  const { home, sock } = sandboxHome();
+  const { server } = await fakeApp(sock);
+  const conns = [];
+  server.on('connection', (c) => conns.push(c));
+  const host = spawn(process.execPath, [BRIDGE], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'pipe', 'ignore'] });
+  t.after(() => { host.kill(); server.close(); fs.rmSync(sock, { force: true }); fs.rmSync(home, { recursive: true, force: true }); });
+  const next = reader(host.stdout);
+  assert.deepEqual(await next(1), [{ type: 'granola:status', connected: true }]);
+  const exited = new Promise((r) => host.on('exit', r));
+  conns.forEach((c) => c.destroy());
+  assert.equal(await exited, 0);
+});
+
 // Fake lstat results for checkSocket.
 function fakeStat({ socket = false, dir = false, uid = 1000, mode = 0o600, ino = 1 }) {
   return { isSocket: () => socket, isDirectory: () => dir, uid, mode, ino, dev: 1 };

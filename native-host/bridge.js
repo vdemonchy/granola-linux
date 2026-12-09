@@ -128,9 +128,16 @@ function run({ stdin = process.stdin, stdout = process.stdout, path = socketPath
       queue = [];
     });
     s.on('error', () => {});
-    // Granola is not running yet, or restarted: try again.
     s.on('close', () => {
-      if (sock === s) sock = null;
+      // Granola quit. Exit, as Granola's macOS host does ("Socket closed,
+      // exiting"): the extension sees the native port disconnect, shows "Not
+      // connected", and starts a new host within 30 s that waits for Granola.
+      // Staying up would leave it on Granola's last "connected" status.
+      if (sock === s) {
+        log('Granola closed the connection, exiting');
+        return process.exit(0);
+      }
+      // Granola is not running yet: try again.
       retry();
     });
   }
