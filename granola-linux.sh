@@ -120,7 +120,26 @@ fi
   || { rm -f "$ZIP"; die "Electron runtime failed checksum verification (deleted; re-run to retry)"; }
 info "sha256 verified against electron/electron SHASUMS256.txt"
 
-rm -rf "$INSTALL_DIR"
+# Keep the current install until the new one passes every check below: move it
+# to INSTALL_DIR.old now, put it back if anything fails, delete it only once the
+# build succeeds. A leftover .old means an earlier run was killed mid-build
+# (SIGKILL, power loss): it is the last working install, so restore it first.
+OLD="$INSTALL_DIR.old"
+if [[ -d "$OLD" ]]; then rm -rf "$INSTALL_DIR"; mv "$OLD" "$INSTALL_DIR"; fi
+if [[ -e "$INSTALL_DIR" ]]; then mv "$INSTALL_DIR" "$OLD"; fi
+finish() {
+  local rc=$?
+  rm -rf "$WORK"
+  [[ -d "$OLD" ]] || return 0
+  if (( rc == 0 )); then
+    # Rename first: a half-deleted .old would be "restored" by the next run.
+    mv "$OLD" "$OLD.del" && rm -rf "$OLD.del"
+  else
+    rm -rf "$INSTALL_DIR" && mv "$OLD" "$INSTALL_DIR" \
+      && printf 'kept the previous install in %s\n' "$INSTALL_DIR" >&2
+  fi
+}
+trap finish EXIT
 mkdir -p "$INSTALL_DIR"
 "$SEVENZZ" x "$ZIP" -o"$INSTALL_DIR" -y >/dev/null
 # Electron reports app.isPackaged=false when its binary is named "electron".
