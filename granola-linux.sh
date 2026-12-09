@@ -174,10 +174,16 @@ rm -f "$INSTALL_DIR/resources/default_app.asar"   # the "welcome to Electron" de
 step "Extracting the app payload"
 
 
-"$SEVENZZ" x "$DMG" "$RES/app.asar" "$RES/app.asar.unpacked" "$RES/icons" \
+# ui-media holds the UI's images (the meeting indicator's settings icon among
+# them). Granola serves app://ui/media/ from resources/ui-media, outside
+# app.asar. Older releases have no such folder.
+"$SEVENZZ" x "$DMG" "$RES/app.asar" "$RES/app.asar.unpacked" "$RES/icons" "$RES/ui-media" \
   -o"$WORK/dmg" -y >/dev/null
 cp -r "$WORK/dmg/$RES/app.asar" "$WORK/dmg/$RES/app.asar.unpacked" \
       "$WORK/dmg/$RES/icons" "$INSTALL_DIR/resources/"
+if [[ -d "$WORK/dmg/$RES/ui-media" ]]; then
+  cp -r "$WORK/dmg/$RES/ui-media" "$INSTALL_DIR/resources/"
+fi
 # icon.png is a black "g|" wordmark on a transparent canvas: invisible on a
 # dark launcher and not the app icon. mac-icon.png is the lime squircle Granola
 # ships on macOS.
