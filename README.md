@@ -137,19 +137,4 @@ The script also points `app.asar`'s entry point at a small `linux-shim.mjs`, whi
 
 ## Credits
 
-This project builds on other people's work:
-
-- [Tirtha Sarker (tirtha4)](https://github.com/tirtha4) wrote the original [Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux) and its approach: run the JavaScript from Granola's macOS app on the Linux Electron runtime.
-- [Santiago Castro (bryant1410)](https://github.com/bryant1410/Granola-for-Linux) kept it building with newer Granola releases (7.821 and Electron 45), stopped the meeting indicator from quitting the app on Wayland, and brought together the upstream fixes below.
-- The authors of the upstream pull requests linked above:
-  - [jason-c-dev](https://github.com/jason-c-dev): Electron checksum verification ([#1](https://github.com/tirtha4/Granola-for-Linux/pull/1)), newer GCC detection and desktop entry fixes ([#2](https://github.com/tirtha4/Granola-for-Linux/pull/2))
-  - [TigerWolf](https://github.com/TigerWolf) (Kieran): the Chrome extension's native messaging host that `native-host/bridge.js` is ported from ([#5](https://github.com/tirtha4/Granola-for-Linux/pull/5))
-  - [webscience2](https://github.com/webscience2): second-account sign-in ([#6](https://github.com/tirtha4/Granola-for-Linux/pull/6))
-  - [shawnyeager](https://github.com/shawnyeager): the Arch/Omarchy port ([#8](https://github.com/tirtha4/Granola-for-Linux/pull/8)) and the meeting indicator click fix ([#17](https://github.com/tirtha4/Granola-for-Linux/pull/17))
-  - [BigRedS](https://github.com/BigRedS): arm64 support ([#10](https://github.com/tirtha4/Granola-for-Linux/pull/10), [#11](https://github.com/tirtha4/Granola-for-Linux/pull/11))
-  - [sieg-i](https://github.com/sieg-i): `npm exec` instead of `npx` ([#12](https://github.com/tirtha4/Granola-for-Linux/pull/12))
-  - [regrog](https://github.com/regrog): stub installer detection ([#14](https://github.com/tirtha4/Granola-for-Linux/pull/14)), the AppArmor profile ([#15](https://github.com/tirtha4/Granola-for-Linux/pull/15)) and running as a packaged app ([#16](https://github.com/tirtha4/Granola-for-Linux/pull/16))
-  - [bcbernardo](https://github.com/bcbernardo): security hardening ([#18](https://github.com/tirtha4/Granola-for-Linux/pull/18))
-  - [marcelofrayha](https://github.com/marcelofrayha): system audio capture ([#19](https://github.com/tirtha4/Granola-for-Linux/pull/19))
-  - [blitz-robert](https://github.com/blitz-robert): building Granola 7.749+'s SQLite fork from patched npm source ([#22](https://github.com/tirtha4/Granola-for-Linux/pull/22))
-  - [moafred](https://github.com/moafred): Granola 7.891 support and daily updates ([#23](https://github.com/tirtha4/Granola-for-Linux/pull/23))
+This project builds on [Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux) by [Tirtha Sarker (tirtha4)](https://github.com/tirtha4), which first ran Granola's macOS JavaScript on the Linux Electron runtime, and on [Santiago Castro's (bryant1410)](https://github.com/bryant1410/Granola-for-Linux) work keeping it current. Thanks also to everyone who contributed fixes upstream; their pull requests are linked above.
