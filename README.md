@@ -137,4 +137,4 @@ The script also points `app.asar`'s entry point at a small `linux-shim.mjs`, whi
 
 ## Credits
 
-This project builds on [Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux) by [Tirtha Sarker (tirtha4)](https://github.com/tirtha4), which first ran Granola's macOS JavaScript on the Linux Electron runtime, and on [Santiago Castro's (bryant1410)](https://github.com/bryant1410/Granola-for-Linux) work keeping it current. Thanks also to everyone who contributed fixes upstream; their pull requests are linked above.
+This project builds on [Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux) by [Tirtha Sarker (tirtha4)](https://github.com/tirtha4), which first ran Granola's macOS JavaScript on the Linux Electron runtime, and on [Santiago Castro's (bryant1410)](https://github.com/bryant1410/Granola-for-Linux) work keeping it current. Thanks also to everyone who contributed fixes upstream.
