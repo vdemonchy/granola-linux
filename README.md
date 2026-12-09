@@ -1,9 +1,8 @@
 # Granola on Linux
 
-This is vdemonchy's fork of [tirtha4/Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux), by way of [bryant1410's fork](https://github.com/bryant1410/Granola-for-Linux), kept working with current Granola (7.891.x). What it adds:
-
 **Current Granola**
-- Builds Granola 7.891.3 (Electron 45, better-sqlite3-multiple-ciphers 13.x). [#23](https://github.com/tirtha4/Granola-for-Linux/pull/23)
+- Builds Granola 7.925.0 (Electron 45.5, better-sqlite3-multiple-ciphers 13.2). Since 7.925 Granola's main process is an ES module (`"type": "module"`), its bundle is no longer minified, and its UI images sit in `resources/ui-media` outside `app.asar`; the build handles all three.
+- Builds 7.891 (Electron 45, better-sqlite3-multiple-ciphers 13.x). [#23](https://github.com/tirtha4/Granola-for-Linux/pull/23)
 - Builds 7.749+, which no longer ships the source of its SQLite fork, from a patched npm release. [#22](https://github.com/tirtha4/Granola-for-Linux/pull/22)
 - Clear error for the stub installer `.dmg`, with the link to the full one. [#14](https://github.com/tirtha4/Granola-for-Linux/pull/14)
 
@@ -50,6 +49,7 @@ Tested on:
 | Arch (Omarchy, glibc 2.42, gcc 16) | 7.522.2 | 42.7.0 |
 | Ubuntu 26.04 (glibc 2.43, gcc 15) | 7.821.0 | 45.2.3 |
 | Ubuntu 26.10 (glibc 2.44, gcc 15) | 7.891.3 | 45.5.0 |
+| Ubuntu 26.10 (glibc 2.44, gcc 15) | 7.925.0 | 45.5.0 |
 
 ## AppImage
 
@@ -61,7 +61,7 @@ Tested on:
 
 ## Updates
 
-`./granola-update` checks Granola's macOS update feed (`https://api.granola.ai/v1/check-for-update/latest-mac.yml`, the one Granola's own updater reads). When it lists a newer version than the one installed, it downloads that release's `.zip`, checks it against the SHA-512 in the feed (and stops if it does not match), and runs `granola-linux.sh` on it. `granola-linux.sh` accepts that `.zip` as well as the `.dmg`. No sudo.
+`./granola-update` checks Granola's macOS update feed (`https://api.granola.ai/v1/check-for-update/latest-mac.yml`, the one Granola's own updater reads). When it lists a newer version than the one installed, it downloads that release's universal `.zip` (the feed now also lists x64 and arm64 ones), checks it against the SHA-512 the feed gives for it (and stops if it does not match), and runs `granola-linux.sh` on it. `granola-linux.sh` accepts that `.zip` as well as the `.dmg`. No sudo.
 
 - `./granola-update --check` only prints the installed and latest versions.
 - `./granola-update --appimage ~/Apps/Granola.AppImage` updates an AppImage from `make-appimage.sh` instead. It builds the new one next to it and renames it over the old file.
@@ -121,16 +121,20 @@ If you would rather not run the script, the conversion takes six steps:
 1. Extract the `.dmg` with a modern `7zz`. The `p7zip` in most distros cannot read its LZFSE compression.
 2. Read the Electron version out of `Electron Framework.framework/.../Info.plist`, then download that exact Linux build.
 3. Unzip the Linux runtime into your install folder and delete `resources/default_app.asar`.
-4. Copy `app.asar`, `app.asar.unpacked`, and `icons/` from the bundle into the runtime's `resources/`. Skip every Mac binary, since they all sit behind `darwin` checks.
+4. Copy `app.asar`, `app.asar.unpacked`, `icons/` and (7.925 and later) `ui-media/` from the bundle into the runtime's `resources/`. Skip every Mac binary, since they all sit behind `darwin` checks.
 5. Patch `app.asar`: make the platform string report `Windows` (Granola's API returns a 500 error for `platform=linux`, so sign-in fails without this) and switch the Linux display-media fallback from a silent fake loopback source to Chromium's real `loopback` capture.
 6. Rebuild `better-sqlite3-multiple-ciphers` for Linux using g++ 11 or newer. Granola's version adds an `updateHook()` that no public build has. Granola 7.452 ships the C++ source inside `app.asar.unpacked`. Granola 7.821 and later ship only the macOS binary, so the script builds the npm release with `patches/better-sqlite3-multiple-ciphers-<version>.patch`. The patch adds `updateHook()` and turns on `SQLITE_ENABLE_BYTECODE_VTAB` (Granola's query cache calls `tables_used()`). The 12.x patch (Granola 7.821) also makes the code build against V8 15 in Electron 45; 13.x (Granola 7.891) is a Node-API addon and needs no such fix, but needs `node-addon-api` and a forced build so its bundled prebuilts are not used.
 
-The script also points `app.asar`'s entry point at `app-shim/main.js`, which backs Electron's login-item API with an XDG autostart entry and gates `granola://login-complete` links (`app-shim/login-guard.js`) before it loads Granola (`node --test tests/*.test.js` tests both). Four of those six fail with errors that do not point at the real cause. `granola-linux.sh` has the exact commands, with comments explaining each one.
+The script also points `app.asar`'s entry point at a small `linux-shim.mjs`, which runs `app-shim/main.js` (as `linux-setup.cjs`) and then Granola's own main. `app-shim/main.js` backs Electron's login-item API with an XDG autostart entry, gates `granola://login-complete` links (`app-shim/login-guard.js`) and starts the Linux call detector (`app-shim/mic-observer.js`); `node --test tests/*.test.js` tests them. The shims are `.cjs` because Granola's `package.json` says `"type": "module"` since 7.925. Four of those six fail with errors that do not point at the real cause. `granola-linux.sh` has the exact commands, with comments explaining each one.
 
 ## Notes
 
 - Nothing here gets around licensing or sign-in. You use your own account and the app talks to Granola's real servers. The only patches are a platform label their API refuses to accept and a Linux audio source selection that Granola gets wrong.
 - Granola's code belongs to Granola. Do not commit `app.asar` or the `.dmg`. The `.gitignore` covers both.
 - System audio uses Chromium's loopback of the default output. Chromium lowers that monitor's capture volume on PipeWire, so the launcher watches for new capture streams and restores it while Granola runs (using `pactl`, or `wpctl`/`pw-cli` when `pactl` is not installed). Without `pactl` (Debian/Ubuntu package `pulseaudio-utils`), it polls once a second.
-- Running the script again is safe. It wipes and rebuilds the install folder and leaves your notes in `~/.config/Granola` alone.
+- Running the script again is safe. It keeps the current install (as `INSTALL_DIR.old`) until the new build passes its self-test, puts it back if the build fails, and leaves your notes in `~/.config/Granola` alone.
 - `./uninstall.sh --purge` also removes the local notes cache and login.
+
+## Credits
+
+This project builds on [Granola-for-Linux](https://github.com/tirtha4/Granola-for-Linux) by [Tirtha Sarker (tirtha4)](https://github.com/tirtha4), which first ran Granola's macOS JavaScript on the Linux Electron runtime, and on [Santiago Castro's (bryant1410)](https://github.com/bryant1410/Granola-for-Linux) work keeping it current. Thanks also to everyone who contributed fixes upstream.
